@@ -1,0 +1,23 @@
+{
+  "name": "api-load-probe",
+  "version": "0.1.0",
+  "description": "Ramp concurrent load against an OpenAPI spec and fail when latency or error thresholds break.",
+  "license": "MIT",
+  "author": "Irfan Sencer Senyurt",
+  "type": "module",
+  "bin": {
+    "api-load-probe": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

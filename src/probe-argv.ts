@@ -1,0 +1,188 @@
+export type Header = {
+  name: string;
+  value: string;
+};
+
+export type ProbeArgs = {
+  spec: string;
+  baseUrl?: string;
+  duration?: string;
+  rate?: number;
+  concurrency?: number;
+  ramp?: string;
+  thresholds: string[];
+  ops: string[];
+  methods: string[];
+  paths: string[];
+  headers: Header[];
+  out?: string;
+};
+
+export class HelpRequested extends Error {
+  constructor() {
+    super("help");
+    this.name = "HelpRequested";
+  }
+}
+
+export class UsageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UsageError";
+  }
+}
+
+const FLAGS = new Set([
+  "--base-url",
+  "--duration",
+  "--rate",
+  "--concurrency",
+  "--ramp",
+  "--threshold",
+  "--op",
+  "--method",
+  "--path",
+  "--header",
+  "--out",
+]);
+
+export function usage(): string {
+  return [
+    "usage: api-load-probe <spec> [options]",
+    "",
+    "  <spec>                 OpenAPI 3 file or url",
+    "  --base-url <url>       override the spec server",
+    "  --duration <time>      30s, 2m, 500ms",
+    "  --rate <n>             flat requests per second",
+    "  --concurrency <n>      flat in-flight requests",
+    "  --ramp <stages>        concurrency stages, e.g. 10:30s,50:60s",
+    "  --threshold <checks>   p95<300ms,errors<1%  (repeatable)",
+    "  --op <operationId>     only this operation (repeatable)",
+    "  --method <verb>        only this method (repeatable)",
+    "  --path <path>          only this path (repeatable)",
+    "  --header <name:value>  extra header (repeatable)",
+    "  --out <file>           report path, saved later",
+    "",
+    "--rate and --concurrency each need --duration.",
+    "--ramp is a concurrency ramp and stands on its own.",
+  ].join("\n");
+}
+
+export function parseArgs(argv: string[]): ProbeArgs {
+  if (argv.includes("--help") || argv.includes("-h")) throw new HelpRequested();
+  if (argv.length === 0) throw new UsageError("missing spec path or url");
+
+  const positionals: string[] = [];
+  const bag = new Map<string, string[]>();
+
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token === "--") {
+      positionals.push(...argv.slice(i + 1));
+      break;
+    }
+    if (!token.startsWith("-")) {
+      positionals.push(token);
+      continue;
+    }
+
+    const eq = token.indexOf("=");
+    const name = eq === -1 ? token : token.slice(0, eq);
+    if (!FLAGS.has(name)) throw new UsageError(`unknown flag ${name}`);
+
+    let value: string;
+    if (eq === -1) {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("-")) {
+        throw new UsageError(`${name} needs a value`);
+      }
+      value = next;
+      i++;
+    } else {
+      value = token.slice(eq + 1);
+      if (value === "") throw new UsageError(`${name} needs a value`);
+    }
+
+    const list = bag.get(name) ?? [];
+    list.push(value);
+    bag.set(name, list);
+  }
+
+  if (positionals.length === 0) throw new UsageError("missing spec path or url");
+  if (positionals.length > 1) throw new UsageError("expected one spec path or url");
+
+  const spec = positionals[0].trim();
+  if (!spec) throw new UsageError("missing spec path or url");
+
+  const once = (name: string): string | undefined => {
+    const list = bag.get(name);
+    if (!list) return undefined;
+    if (list.length > 1) throw new UsageError(`${name} given more than once`);
+    return list[0];
+  };
+
+  const baseUrlRaw = once("--base-url");
+  const outRaw = once("--out");
+
+  return {
+    spec,
+    baseUrl: baseUrlRaw === undefined ? undefined : checkBaseUrl(baseUrlRaw),
+    duration: once("--duration"),
+    rate: countFlag("--rate", once("--rate")),
+    concurrency: countFlag("--concurrency", once("--concurrency")),
+    ramp: once("--ramp"),
+    thresholds: bag.get("--threshold") ?? [],
+    ops: trimList(bag.get("--op")),
+    methods: trimList(bag.get("--method")),
+    paths: trimList(bag.get("--path")),
+    headers: (bag.get("--header") ?? []).map(parseHeader),
+    out: outRaw === undefined ? undefined : checkOut(outRaw),
+  };
+}
+
+function trimList(list: string[] | undefined): string[] {
+  if (!list) return [];
+  return list.map((item) => {
+    const trimmed = item.trim();
+    if (!trimmed) throw new UsageError("empty filter value");
+    return trimmed;
+  });
+}
+
+function countFlag(flag: string, raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  if (!/^[1-9]\d*$/.test(raw)) throw new UsageError(`${flag} needs a positive integer`);
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n)) throw new UsageError(`${flag} is too large`);
+  return n;
+}
+
+function checkBaseUrl(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new UsageError("--base-url is not a url");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new UsageError("--base-url must be http or https");
+  }
+  return raw;
+}
+
+function checkOut(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || /[\r\n]/.test(trimmed)) throw new UsageError("--out needs a file path");
+  return trimmed;
+}
+
+function parseHeader(raw: string): Header {
+  const idx = raw.indexOf(":");
+  if (idx <= 0) throw new UsageError("header needs a name and a value, split by ':'");
+  const name = raw.slice(0, idx).trim();
+  const value = raw.slice(idx + 1).trim();
+  if (!name || /[\r\n]/.test(name) || /[\r\n]/.test(value)) {
+    throw new UsageError("bad header");
+  }
+  return { name, value };
+}
