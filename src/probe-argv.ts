@@ -16,6 +16,7 @@ export type ProbeArgs = {
   paths: string[];
   headers: Header[];
   out?: string;
+  dryRun: boolean;
 };
 
 export class HelpRequested extends Error {
@@ -62,6 +63,7 @@ export function usage(): string {
     "  --path <path>          only this path (repeatable)",
     "  --header <name:value>  extra header (repeatable)",
     "  --out <file>           report path, saved later",
+    "  --dry-run              print the plan and send nothing",
     "",
     "--rate and --concurrency each need --duration.",
     "--ramp is a concurrency ramp and stands on its own.",
@@ -74,6 +76,7 @@ export function parseArgs(argv: string[]): ProbeArgs {
 
   const positionals: string[] = [];
   const bag = new Map<string, string[]>();
+  let dryRun = false;
 
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
@@ -88,6 +91,11 @@ export function parseArgs(argv: string[]): ProbeArgs {
 
     const eq = token.indexOf("=");
     const name = eq === -1 ? token : token.slice(0, eq);
+    if (name === "--dry-run") {
+      if (eq !== -1) throw new UsageError("--dry-run does not take a value");
+      dryRun = true;
+      continue;
+    }
     if (!FLAGS.has(name)) throw new UsageError(`unknown flag ${name}`);
 
     let value: string;
@@ -137,6 +145,7 @@ export function parseArgs(argv: string[]): ProbeArgs {
     paths: trimList(bag.get("--path")),
     headers: (bag.get("--header") ?? []).map(parseHeader),
     out: outRaw === undefined ? undefined : checkOut(outRaw),
+    dryRun,
   };
 }
 

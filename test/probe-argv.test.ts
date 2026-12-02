@@ -90,6 +90,12 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["spec.yaml", "--rate"])).toThrow(/needs a value/);
   });
 
+  it("treats --dry-run as a switch", () => {
+    expect(parseArgs(["spec.yaml", "--dry-run", "--ramp", "1:1s"]).dryRun).toBe(true);
+    expect(parseArgs(["spec.yaml", "--rate", "1"]).dryRun).toBe(false);
+    expect(() => parseArgs(["spec.yaml", "--dry-run=yes"])).toThrow(/does not take a value/);
+  });
+
   it("rejects a bad count, a second --out, and a header with no name", () => {
     expect(() => parseArgs(["spec.yaml", "--rate", "0"])).toThrow(/positive integer/);
     expect(() => parseArgs(["spec.yaml", "--concurrency", "nope"])).toThrow(/positive integer/);

@@ -1,0 +1,118 @@
+import { createServer } from "node:http";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { run } from "../src/main.js";
+
+const spec = `
+openapi: 3.0.3
+info:
+  title: Fixture
+  version: "1"
+paths:
+  /pets/{id}:
+    get:
+      operationId: getPet
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            example: pet-7
+`;
+
+const logs: string[] = [];
+const errors: string[] = [];
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  logs.length = 0;
+  errors.length = 0;
+});
+
+function capture() {
+  vi.spyOn(console, "log").mockImplementation((msg) => {
+    logs.push(String(msg));
+  });
+  vi.spyOn(console, "error").mockImplementation((msg) => {
+    errors.push(String(msg));
+  });
+}
+
+async function listen() {
+  const seen: { url: string; authorization?: string }[] = [];
+  const server = createServer((req, res) => {
+    seen.push({ url: req.url ?? "", authorization: req.headers.authorization });
+    res.statusCode = 200;
+    res.end("ok");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("no port");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    seen,
+    close: () => new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
+  };
+}
+
+async function writeSpec(text: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "probe-"));
+  const path = join(dir, "openapi.yaml");
+  await writeFile(path, text);
+  return path;
+}
+
+describe("run", () => {
+  it("drives a short stage and keeps the header out of the summary", async () => {
+    const fixture = await listen();
+    const path = await writeSpec(spec);
+    capture();
+    try {
+      const code = await run([
+        path,
+        "--base-url",
+        fixture.url,
+        "--concurrency",
+        "2",
+        "--duration",
+        "180ms",
+        "--header",
+        "Authorization: Bearer s3cret-token",
+      ]);
+      const text = logs.join("\n");
+      expect(code).toBe(0);
+      expect(text).toMatch(/sent \d+ across 1 stages/);
+      expect(text).toContain("getPet");
+      expect(text).not.toContain("s3cret-token");
+      expect(text).not.toContain("Bearer");
+      expect(fixture.seen.length).toBeGreaterThan(1);
+      expect(fixture.seen.every((hit) => hit.url.startsWith("/pets/pet-7"))).toBe(true);
+      expect(fixture.seen.every((hit) => hit.authorization === "Bearer s3cret-token")).toBe(true);
+      expect(errors).toEqual([]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("refuses to send without a base url", async () => {
+    const path = await writeSpec(`
+openapi: 3.0.3
+info: { title: Lone, version: "1" }
+paths:
+  /ping:
+    get:
+      operationId: ping
+      responses:
+        "200":
+          description: ok
+`);
+    capture();
+    const code = await run([path, "--concurrency", "1", "--duration", "50ms"]);
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("need a base url");
+    expect(logs.join("\n")).not.toContain("sent ");
+  });
+});

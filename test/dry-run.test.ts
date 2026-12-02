@@ -115,6 +115,7 @@ paths:
       "listPets",
       "--out",
       "report.json",
+      "--dry-run",
     ]);
 
     const text = logs.join("\n");

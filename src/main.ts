@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { driveLoad, summarize } from "./drive-load.js";
 import { formatDryRun } from "./dry-run.js";
+import { fillRequest } from "./fill-request.js";
 import { buildPlan } from "./load-plan.js";
 import { loadSpec } from "./openapi-read.js";
-import { HelpRequested, UsageError, parseArgs, usage } from "./probe-argv.js";
+import { HelpRequested, UsageError, parseArgs, usage, type Header } from "./probe-argv.js";
 
 export async function run(argv: string[]): Promise<number> {
   let args;
@@ -33,16 +35,28 @@ export async function run(argv: string[]): Promise<number> {
       ramp: args.ramp,
       thresholds: args.thresholds,
     });
-    console.log(
-      formatDryRun({
-        specLocation: args.spec,
-        spec,
-        plan,
-        baseUrl: args.baseUrl ?? spec.servers[0],
-        headerCount: args.headers.length,
-        out: args.out,
-      }),
-    );
+    const baseUrl = args.baseUrl ?? spec.servers.find((server) => /^https?:\/\//i.test(server));
+    if (args.dryRun) {
+      console.log(
+        formatDryRun({
+          specLocation: args.spec,
+          spec,
+          plan,
+          baseUrl,
+          headerCount: args.headers.length,
+          out: args.out,
+        }),
+      );
+      return 0;
+    }
+    if (!baseUrl) throw new Error("need a base url");
+    const samples = await driveLoad({
+      baseURL: baseUrl,
+      calls: spec.operations.map(fillRequest),
+      plan,
+      headers: headerRecord(args.headers),
+    });
+    console.log(summarize(samples, plan.stages.length));
     return 0;
   } catch (err) {
     console.error(`api-load-probe: ${messageOf(err)}`);
@@ -50,8 +64,20 @@ export async function run(argv: string[]): Promise<number> {
   }
 }
 
+function headerRecord(headers: Header[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const header of headers) out[header.name] = header.value;
+  return out;
+}
+
 function messageOf(err: unknown): string {
-  return err instanceof Error && err.message ? err.message : "failed";
+  const raw = err instanceof Error && err.message ? err.message : "failed";
+  const line = raw.split(/\r?\n/, 1)[0] ?? "failed";
+  return line
+    .replace(/https?:\/\/\S+/gi, "url")
+    .replace(/\b[\w.+-]+:[^\s@/]+@/g, "")
+    .replace(/bearer\s+\S+/gi, "bearer")
+    .slice(0, 200);
 }
 
 function startedAsCli(): boolean {
