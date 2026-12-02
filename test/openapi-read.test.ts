@@ -3,7 +3,11 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadSpec, parseOpenApi } from "../src/openapi-read.js";
+import { loadSpec, parseOpenApi, type ProbeOp } from "../src/openapi-read.js";
+
+function opName(op: ProbeOp) {
+  return { method: op.method, path: op.path, operationId: op.operationId };
+}
 
 const pets = `
 openapi: 3.0.3
@@ -61,7 +65,7 @@ describe("parseOpenApi", () => {
     expect(sheet.title).toBe("Pets");
     expect(sheet.version).toBe("1.2.0");
     expect(sheet.servers).toEqual(["https://pets.example/v1", "http://127.0.0.1:8080"]);
-    expect(sheet.operations).toEqual([
+    expect(sheet.operations.map(opName)).toEqual([
       { method: "GET", path: "/pets", operationId: "listPets" },
       { method: "POST", path: "/pets", operationId: "createPet" },
       { method: "GET", path: "/pets/{id}", operationId: "getPet" },
@@ -77,7 +81,7 @@ describe("parseOpenApi", () => {
       "paths": { "/ping": { "get": { "operationId": "ping", "responses": { "200": { "description": "ok" } } } } }
     }`);
     expect(sheet.version).toBe("0.0.1");
-    expect(sheet.operations).toEqual([{ method: "GET", path: "/ping", operationId: "ping" }]);
+    expect(sheet.operations.map(opName)).toEqual([{ method: "GET", path: "/ping", operationId: "ping" }]);
   });
 
   it("narrows by operationId, method, and path", () => {
@@ -140,7 +144,7 @@ describe("loadSpec", () => {
     const path = join(dir, "openapi.yaml");
     await writeFile(path, pets);
     const sheet = await loadSpec(path, { operationIds: ["listPets"] });
-    expect(sheet.operations).toEqual([{ method: "GET", path: "/pets", operationId: "listPets" }]);
+    expect(sheet.operations.map(opName)).toEqual([{ method: "GET", path: "/pets", operationId: "listPets" }]);
   });
 
   it("reads json from a local url", async () => {
@@ -159,7 +163,7 @@ describe("loadSpec", () => {
     try {
       const sheet = await loadSpec(`http://127.0.0.1:${address.port}/openapi.json`);
       expect(sheet.title).toBe("Remote");
-      expect(sheet.operations[0]).toEqual({ method: "GET", path: "/health", operationId: "health" });
+      expect(sheet.operations.map(opName)[0]).toEqual({ method: "GET", path: "/health", operationId: "health" });
     } finally {
       await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
     }
