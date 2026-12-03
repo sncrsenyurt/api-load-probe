@@ -6,6 +6,7 @@ import { formatDryRun } from "./dry-run.js";
 import { fillRequest } from "./fill-request.js";
 import { buildPlan } from "./load-plan.js";
 import { loadSpec } from "./openapi-read.js";
+import { tally } from "./stats.js";
 import { HelpRequested, UsageError, parseArgs, usage, type Header } from "./probe-argv.js";
 
 export async function run(argv: string[]): Promise<number> {
@@ -56,7 +57,8 @@ export async function run(argv: string[]): Promise<number> {
       plan,
       headers: headerRecord(args.headers),
     });
-    console.log(summarize(samples, plan.stages.length));
+    const stats = tally(samples, plan.stages.length);
+    console.log(summarize(samples, stats.stages.length));
     return 0;
   } catch (err) {
     console.error(`api-load-probe: ${messageOf(err)}`);
