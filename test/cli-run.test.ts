@@ -115,4 +115,75 @@ paths:
     expect(errors.join("\n")).toContain("need a base url");
     expect(logs.join("\n")).not.toContain("sent ");
   });
+
+  it("exits 0 when every threshold holds", async () => {
+    const fixture = await listen();
+    const path = await writeSpec(spec);
+    capture();
+    try {
+      const code = await run([
+        path,
+        "--base-url",
+        fixture.url,
+        "--concurrency",
+        "1",
+        "--duration",
+        "80ms",
+        "--threshold",
+        "p95<10000ms,errors<50%",
+      ]);
+      const text = logs.join("\n");
+      expect(code).toBe(0);
+      expect(text).toContain("ok  p95 < 10000ms");
+      expect(text).toContain("ok  errors < 50%");
+      expect(text).not.toContain("fail  ");
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("exits 2 when a threshold breaks", async () => {
+    const fixture = await listen();
+    const path = await writeSpec(spec);
+    capture();
+    try {
+      const code = await run([
+        path,
+        "--base-url",
+        fixture.url,
+        "--concurrency",
+        "1",
+        "--duration",
+        "80ms",
+        "--threshold",
+        "p95<0ms",
+      ]);
+      expect(code).toBe(2);
+      expect(logs.join("\n")).toContain("fail  p95 < 0ms");
+      expect(errors).toEqual([]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("exits 1 when the base url accepts nothing", async () => {
+    const path = await writeSpec(spec);
+    capture();
+    const code = await run([
+      path,
+      "--base-url",
+      "http://user:s3cret-token@127.0.0.1:1",
+      "--concurrency",
+      "1",
+      "--duration",
+      "40ms",
+      "--threshold",
+      "errors<100%",
+    ]);
+    const text = `${logs.join("\n")}\n${errors.join("\n")}`;
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("base url unreachable");
+    expect(text).not.toContain("s3cret-token");
+    expect(logs.join("\n")).not.toContain("fail  ");
+  });
 });

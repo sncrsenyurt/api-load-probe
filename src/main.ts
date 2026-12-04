@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { driveLoad, summarize } from "./drive-load.js";
 import { formatDryRun } from "./dry-run.js";
 import { fillRequest } from "./fill-request.js";
+import { judge, verdictLines } from "./judge.js";
 import { buildPlan } from "./load-plan.js";
 import { loadSpec } from "./openapi-read.js";
 import { tally } from "./stats.js";
@@ -57,13 +58,26 @@ export async function run(argv: string[]): Promise<number> {
       plan,
       headers: headerRecord(args.headers),
     });
+    if (baseUnreachable(samples)) throw new Error("base url unreachable");
     const stats = tally(samples, plan.stages.length);
-    console.log(summarize(samples, stats.stages.length));
-    return 0;
+    const verdicts = judge(stats, plan.thresholds);
+    const lines = [summarize(samples, stats.stages.length)];
+    const checks = verdictLines(verdicts);
+    if (checks) lines.push(checks);
+    console.log(lines.join("\n"));
+    return verdicts.some((item) => !item.pass) ? 2 : 0;
   } catch (err) {
     console.error(`api-load-probe: ${messageOf(err)}`);
     return 1;
   }
+}
+
+function baseUnreachable(samples: { status?: number; error?: string }[]): boolean {
+  if (samples.length === 0) return false;
+  return samples.every((sample) => {
+    if (sample.status !== undefined) return false;
+    return !sample.error || !/time-?out|timed out/i.test(sample.error);
+  });
 }
 
 function headerRecord(headers: Header[]): Record<string, string> {
