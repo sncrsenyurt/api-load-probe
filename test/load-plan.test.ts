@@ -95,6 +95,26 @@ describe("buildPlan", () => {
     expect(() => buildPlan({ ...base, thresholds: ["nope<1"] })).toThrow(/bad threshold/);
   });
 
+  it("accepts an operation id in front of a check", () => {
+    const plan = buildPlan({
+      concurrency: 1,
+      duration: "1s",
+      thresholds: ["getUser:p95<200ms, listPets:errors<1%", "createPet:rps>=10"],
+    });
+    expect(plan.thresholds).toEqual([
+      { operationId: "getUser", metric: "p95", cmp: "<", ms: 200 },
+      { operationId: "listPets", metric: "errors", cmp: "<", pct: 1 },
+      { operationId: "createPet", metric: "throughput", cmp: ">=", rps: 10 },
+    ]);
+  });
+
+  it("rejects a per-operation check with a space or no metric", () => {
+    const base = { concurrency: 1, duration: "1s" };
+    expect(() => buildPlan({ ...base, thresholds: ["GET /pets:p95<10ms"] })).toThrow(/bad threshold/);
+    expect(() => buildPlan({ ...base, thresholds: ["getUser:nope<1"] })).toThrow(/bad threshold/);
+    expect(() => buildPlan({ ...base, thresholds: ["getUser:"] })).toThrow(/bad threshold/);
+  });
+
   it("lets errors sit at 0% and throughput omit the unit", () => {
     const plan = buildPlan({
       rate: 2,

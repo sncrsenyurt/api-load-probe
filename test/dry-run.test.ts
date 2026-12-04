@@ -75,6 +75,19 @@ describe("formatDryRun", () => {
     expect(text).not.toContain("s3cret-token");
     expect(text).not.toContain("Bearer");
   });
+
+  it("prints a per-operation threshold with its id", () => {
+    const text = formatDryRun({
+      specLocation: "openapi.yaml",
+      spec,
+      plan: {
+        ...plan,
+        thresholds: [{ operationId: "getUser", metric: "p95", cmp: "<", ms: 200 }],
+      },
+      headerCount: 0,
+    });
+    expect(text).toContain("getUser p95 < 200ms");
+  });
 });
 
 describe("run", () => {

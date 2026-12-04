@@ -1,9 +1,9 @@
 export type Cmp = "<" | "<=" | ">" | ">=";
 
 export type Threshold =
-  | { metric: "p50" | "p95" | "p99"; cmp: Cmp; ms: number }
-  | { metric: "errors"; cmp: Cmp; pct: number }
-  | { metric: "throughput"; cmp: Cmp; rps: number };
+  | { operationId?: string; metric: "p50" | "p95" | "p99"; cmp: Cmp; ms: number }
+  | { operationId?: string; metric: "errors"; cmp: Cmp; pct: number }
+  | { operationId?: string; metric: "throughput"; cmp: Cmp; rps: number };
 
 export type Stage = {
   target: number;
@@ -29,6 +29,7 @@ const TIME = /^(\d+(?:\.\d+)?)(ms|s|m|h)$/i;
 const STAGE = /^(\d+)\s*:\s*(\S+)$/;
 const THRESH =
   /^(p50|p95|p99|errors|throughput|rps)\s*(<=|>=|<|>)\s*(\d+(?:\.\d+)?)\s*(ms|s|%|rps)?$/i;
+const METRIC_START = /^(p50|p95|p99|errors|throughput|rps)\b/i;
 
 export function buildPlan(input: PlanInput): LoadPlan {
   const ramp = input.ramp?.trim() || undefined;
@@ -120,7 +121,8 @@ function parseThresholds(chunks: string[]): Threshold[] {
 }
 
 function parseThreshold(expr: string): Threshold {
-  const match = THRESH.exec(expr);
+  const { operationId, body } = peelOperation(expr);
+  const match = THRESH.exec(body);
   if (!match) throw new Error(`bad threshold: ${expr}`);
   const name = match[1].toLowerCase();
   const cmp = asCmp(match[2], expr);
@@ -129,17 +131,42 @@ function parseThreshold(expr: string): Threshold {
 
   if (name === "p50" || name === "p95" || name === "p99") {
     if (unit !== "ms" && unit !== "s") throw new Error(`${name} needs ms or s`);
-    return { metric: name, cmp, ms: toWholeMs(num, unit, expr) };
+    return stamp(operationId, { metric: name, cmp, ms: toWholeMs(num, unit, expr) });
   }
 
   if (name === "errors") {
     if (unit !== "%") throw new Error("errors needs a percent");
     if (num > 100) throw new Error("errors percent is above 100");
-    return { metric: "errors", cmp, pct: num };
+    return stamp(operationId, { metric: "errors" as const, cmp, pct: num });
   }
 
   if (unit !== undefined && unit !== "rps") throw new Error("throughput needs rps");
-  return { metric: "throughput", cmp, rps: num };
+  return stamp(operationId, { metric: "throughput" as const, cmp, rps: num });
+}
+
+function peelOperation(expr: string): { operationId?: string; body: string } {
+  const colon = expr.indexOf(":");
+  if (colon <= 0) return { body: expr };
+  const head = expr.slice(0, colon).trim();
+  const rest = expr.slice(colon + 1).trim();
+  if (!head || METRIC_START.test(head) || !METRIC_START.test(rest)) return { body: expr };
+  if (/\s/.test(head)) throw new Error(`bad threshold: ${expr}`);
+  return { operationId: head, body: rest };
+}
+
+function stamp<T extends Threshold>(operationId: string | undefined, threshold: T): T {
+  if (!operationId) return threshold;
+  return { ...threshold, operationId };
+}
+
+export function formatThreshold(threshold: Threshold): string {
+  const body =
+    threshold.metric === "errors"
+      ? `errors ${threshold.cmp} ${threshold.pct}%`
+      : threshold.metric === "throughput"
+        ? `throughput ${threshold.cmp} ${threshold.rps}rps`
+        : `${threshold.metric} ${threshold.cmp} ${threshold.ms}ms`;
+  return threshold.operationId ? `${threshold.operationId} ${body}` : body;
 }
 
 function asCmp(raw: string, expr: string): Cmp {

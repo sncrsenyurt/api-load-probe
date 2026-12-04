@@ -1,4 +1,4 @@
-import type { LoadPlan, Threshold } from "./load-plan.js";
+import { formatThreshold, type LoadPlan } from "./load-plan.js";
 import type { SpecSheet } from "./openapi-read.js";
 
 export type DryRunView = {
@@ -61,8 +61,3 @@ function formatMs(ms: number): string {
   return `${ms}ms`;
 }
 
-function formatThreshold(threshold: Threshold): string {
-  if (threshold.metric === "errors") return `errors ${threshold.cmp} ${threshold.pct}%`;
-  if (threshold.metric === "throughput") return `throughput ${threshold.cmp} ${threshold.rps}rps`;
-  return `${threshold.metric} ${threshold.cmp} ${threshold.ms}ms`;
-}
