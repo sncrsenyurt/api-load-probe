@@ -7,6 +7,7 @@ import { fillRequest } from "./fill-request.js";
 import { judge, verdictLines } from "./judge.js";
 import { buildPlan } from "./load-plan.js";
 import { loadSpec } from "./openapi-read.js";
+import { selectOps } from "./pick-ops.js";
 import { tally } from "./stats.js";
 import { HelpRequested, UsageError, parseArgs, usage, type Header } from "./probe-argv.js";
 
@@ -25,11 +26,12 @@ export async function run(argv: string[]): Promise<number> {
   }
 
   try {
-    const spec = await loadSpec(args.spec, {
+    const loaded = await loadSpec(args.spec, {
       operationIds: args.ops,
       methods: args.methods,
       paths: args.paths,
     });
+    const spec = { ...loaded, operations: selectOps(loaded.operations, args.only, args.skip) };
     const plan = buildPlan({
       rate: args.rate,
       concurrency: args.concurrency,

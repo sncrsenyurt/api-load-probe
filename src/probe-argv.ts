@@ -14,6 +14,8 @@ export type ProbeArgs = {
   ops: string[];
   methods: string[];
   paths: string[];
+  only: string[];
+  skip: string[];
   headers: Header[];
   out?: string;
   dryRun: boolean;
@@ -43,6 +45,8 @@ const FLAGS = new Set([
   "--op",
   "--method",
   "--path",
+  "--only",
+  "--skip",
   "--header",
   "--out",
 ]);
@@ -57,7 +61,9 @@ export function usage(): string {
     "  --rate <n>             flat requests per second",
     "  --concurrency <n>      flat in-flight requests",
     "  --ramp <stages>        concurrency stages, e.g. 10:30s,50:60s",
-    "  --threshold <checks>   p95<300ms,errors<1%  (repeatable)",
+    "  --threshold <checks>   p95<300ms or getUser:p95<200ms  (repeatable)",
+    "  --only <ops>           id or \"METHOD /path\", comma-separated",
+    "  --skip <ops>           drop those operations (repeatable)",
     "  --op <operationId>     only this operation (repeatable)",
     "  --method <verb>        only this method (repeatable)",
     "  --path <path>          only this path (repeatable)",
@@ -143,6 +149,8 @@ export function parseArgs(argv: string[]): ProbeArgs {
     ops: trimList(bag.get("--op")),
     methods: trimList(bag.get("--method")),
     paths: trimList(bag.get("--path")),
+    only: trimList(bag.get("--only")),
+    skip: trimList(bag.get("--skip")),
     headers: (bag.get("--header") ?? []).map(parseHeader),
     out: outRaw === undefined ? undefined : checkOut(outRaw),
     dryRun,

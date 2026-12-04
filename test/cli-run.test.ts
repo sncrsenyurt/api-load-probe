@@ -42,9 +42,9 @@ function capture() {
 }
 
 async function listen() {
-  const seen: { url: string; authorization?: string }[] = [];
+  const seen: { method: string; url: string; authorization?: string }[] = [];
   const server = createServer((req, res) => {
-    seen.push({ url: req.url ?? "", authorization: req.headers.authorization });
+    seen.push({ method: req.method ?? "", url: req.url ?? "", authorization: req.headers.authorization });
     res.statusCode = 200;
     res.end("ok");
   });
@@ -185,5 +185,71 @@ paths:
     expect(errors.join("\n")).toContain("base url unreachable");
     expect(text).not.toContain("s3cret-token");
     expect(logs.join("\n")).not.toContain("fail  ");
+  });
+
+  it("applies only and skip before a dry run or a real run", async () => {
+    const both = `
+openapi: 3.0.3
+info: { title: Fixture, version: "1" }
+paths:
+  /pets:
+    get:
+      operationId: listPets
+      responses:
+        "200":
+          description: ok
+    post:
+      operationId: createPet
+      responses:
+        "201":
+          description: created
+  /pets/{id}:
+    get:
+      operationId: getPet
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, example: pet-7 }
+      responses:
+        "200":
+          description: ok
+`;
+    const path = await writeSpec(both);
+    capture();
+    const dry = await run([path, "--ramp", "1:1s", "--dry-run", "--only", "getPet,GET /pets"]);
+    const dryText = logs.join("\n");
+    expect(dry).toBe(0);
+    expect(dryText).toContain("listPets");
+    expect(dryText).toContain("getPet");
+    expect(dryText).not.toContain("createPet");
+
+    logs.length = 0;
+    errors.length = 0;
+    const missing = await run([path, "--ramp", "1:1s", "--dry-run", "--only", "nope"]);
+    expect(missing).toBe(1);
+    expect(errors.join("\n")).toContain("nothing matches nope");
+
+    const fixture = await listen();
+    logs.length = 0;
+    errors.length = 0;
+    try {
+      const code = await run([
+        path,
+        "--base-url",
+        fixture.url,
+        "--concurrency",
+        "1",
+        "--duration",
+        "80ms",
+        "--skip",
+        "createPet,getPet",
+      ]);
+      expect(code).toBe(0);
+      expect(fixture.seen.length).toBeGreaterThan(0);
+      expect(fixture.seen.every((hit) => hit.method === "GET" && hit.url === "/pets")).toBe(true);
+    } finally {
+      await fixture.close();
+    }
   });
 });

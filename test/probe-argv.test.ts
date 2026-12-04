@@ -90,6 +90,20 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["spec.yaml", "--rate"])).toThrow(/needs a value/);
   });
 
+  it("keeps only and skip values", () => {
+    const args = parseArgs([
+      "spec.yaml",
+      "--only",
+      "getPet,listPets",
+      "--only",
+      "GET /pets/{id}",
+      "--skip",
+      "createPet",
+    ]);
+    expect(args.only).toEqual(["getPet,listPets", "GET /pets/{id}"]);
+    expect(args.skip).toEqual(["createPet"]);
+  });
+
   it("treats --dry-run as a switch", () => {
     expect(parseArgs(["spec.yaml", "--dry-run", "--ramp", "1:1s"]).dryRun).toBe(true);
     expect(parseArgs(["spec.yaml", "--rate", "1"]).dryRun).toBe(false);
