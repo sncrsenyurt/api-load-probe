@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { writeFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { driveLoad } from "./drive-load.js";
@@ -6,6 +7,7 @@ import { formatDryRun } from "./dry-run.js";
 import { fillRequest } from "./fill-request.js";
 import { judge, verdictLines } from "./judge.js";
 import { buildPlan } from "./load-plan.js";
+import { buildRecord } from "./run-record.js";
 import { loadSpec } from "./openapi-read.js";
 import { selectOps } from "./pick-ops.js";
 import { tally } from "./stats.js";
@@ -55,6 +57,7 @@ export async function run(argv: string[]): Promise<number> {
       return 0;
     }
     if (!baseUrl) throw new Error("need a base url");
+    const startedAt = new Date();
     const samples = await driveLoad({
       baseURL: baseUrl,
       calls: spec.operations.map(fillRequest),
@@ -62,12 +65,27 @@ export async function run(argv: string[]): Promise<number> {
       headers: headerRecord(args.headers),
     });
     if (baseUnreachable(samples)) throw new Error("base url unreachable");
+    const finishedAt = new Date();
     const stats = tally(samples, plan.stages.length);
     const verdicts = judge(stats, plan.thresholds);
     const lines = [formatSummary(stats)];
     const checks = verdictLines(verdicts);
     if (checks) lines.push(checks);
     console.log(lines.join("\n"));
+    if (args.json) {
+      const record = buildRecord({
+        title: spec.title,
+        version: spec.version,
+        startedAt,
+        finishedAt,
+        baseUrl,
+        plan,
+        stats,
+        verdicts,
+        samples,
+      });
+      await writeFile(args.json, `${JSON.stringify(record, null, 2)}\n`);
+    }
     return verdicts.some((item) => !item.pass) ? 2 : 0;
   } catch (err) {
     console.error(`api-load-probe: ${messageOf(err)}`);

@@ -18,6 +18,7 @@ export type ProbeArgs = {
   skip: string[];
   headers: Header[];
   out?: string;
+  json?: string;
   dryRun: boolean;
 };
 
@@ -49,6 +50,7 @@ const FLAGS = new Set([
   "--skip",
   "--header",
   "--out",
+  "--json",
 ]);
 
 export function usage(): string {
@@ -69,6 +71,7 @@ export function usage(): string {
     "  --path <path>          only this path (repeatable)",
     "  --header <name:value>  extra header (repeatable)",
     "  --out <file>           report path, saved later",
+    "  --json <file>          write a json record of the run",
     "  --dry-run              print the plan and send nothing",
     "",
     "--rate and --concurrency each need --duration.",
@@ -137,6 +140,7 @@ export function parseArgs(argv: string[]): ProbeArgs {
 
   const baseUrlRaw = once("--base-url");
   const outRaw = once("--out");
+  const jsonRaw = once("--json");
 
   return {
     spec,
@@ -152,7 +156,8 @@ export function parseArgs(argv: string[]): ProbeArgs {
     only: trimList(bag.get("--only")),
     skip: trimList(bag.get("--skip")),
     headers: (bag.get("--header") ?? []).map(parseHeader),
-    out: outRaw === undefined ? undefined : checkOut(outRaw),
+    out: outRaw === undefined ? undefined : checkOut("--out", outRaw),
+    json: jsonRaw === undefined ? undefined : checkOut("--json", jsonRaw),
     dryRun,
   };
 }
@@ -187,9 +192,9 @@ function checkBaseUrl(raw: string): string {
   return raw;
 }
 
-function checkOut(raw: string): string {
+function checkOut(flag: string, raw: string): string {
   const trimmed = raw.trim();
-  if (!trimmed || /[\r\n]/.test(trimmed)) throw new UsageError("--out needs a file path");
+  if (!trimmed || /[\r\n]/.test(trimmed)) throw new UsageError(`${flag} needs a file path`);
   return trimmed;
 }
 

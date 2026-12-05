@@ -9,6 +9,7 @@ type Checked = {
 export type Verdict = {
   pass: boolean;
   line: string;
+  actual?: number;
 };
 
 export function judge(stats: Checked & { operations: (Checked & { operationId: string })[] }, thresholds: Threshold[]): Verdict[] {
@@ -30,7 +31,7 @@ function verdict(stats: Checked & { operations: (Checked & { operationId: string
   if (actual === undefined) return { pass: false, line: `fail  ${label}  (no samples)` };
 
   const pass = compare(actual, threshold.cmp, limitOf(threshold));
-  return { pass, line: `${pass ? "ok" : "fail"}  ${label}  (${shown(threshold, actual)})` };
+  return { pass, line: `${pass ? "ok" : "fail"}  ${label}  (${shown(threshold, actual)})`, actual };
 }
 
 function readActual(bucket: Checked, threshold: Threshold): number | undefined {

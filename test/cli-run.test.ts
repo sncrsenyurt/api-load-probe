@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -115,6 +115,51 @@ paths:
     expect(code).toBe(1);
     expect(errors.join("\n")).toContain("need a base url");
     expect(logs.join("\n")).not.toContain("sent ");
+  });
+
+  it("writes a json record of the run", async () => {
+    const fixture = await listen();
+    const path = await writeSpec(spec);
+    const dir = await mkdtemp(join(tmpdir(), "probe-json-"));
+    const jsonPath = join(dir, "run.json");
+    capture();
+    try {
+      const code = await run([
+        path,
+        "--base-url",
+        fixture.url,
+        "--concurrency",
+        "1",
+        "--duration",
+        "80ms",
+        "--threshold",
+        "p95<10000ms",
+        "--json",
+        jsonPath,
+      ]);
+      expect(code).toBe(0);
+      const record = JSON.parse(await readFile(jsonPath, "utf8")) as {
+        title: string;
+        plan: { mode: string; stages: unknown[] };
+        operations: { operationId: string }[];
+        timeline: { t: number; requests: number }[];
+        thresholds: { pass: boolean }[];
+        startedAt: string;
+        finishedAt: string;
+      };
+      expect(record.title).toBe("Fixture");
+      expect(record.plan.mode).toBe("concurrency");
+      expect(record.plan.stages).toHaveLength(1);
+      expect(record.operations[0]?.operationId).toBe("getPet");
+      expect(record.timeline.length).toBeGreaterThan(0);
+      expect(record.timeline[0]?.requests).toBeGreaterThan(0);
+      expect(record.thresholds[0]?.pass).toBe(true);
+      expect(record.startedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(record.finishedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(JSON.stringify(record)).not.toContain("Bearer");
+    } finally {
+      await fixture.close();
+    }
   });
 
   it("exits 0 when every threshold holds", async () => {

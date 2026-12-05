@@ -90,6 +90,11 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["spec.yaml", "--rate"])).toThrow(/needs a value/);
   });
 
+  it("reads a json output path", () => {
+    expect(parseArgs(["spec.yaml", "--json", "out/run.json"]).json).toBe("out/run.json");
+    expect(() => parseArgs(["spec.yaml", "--json"])).toThrow(/needs a value/);
+  });
+
   it("keeps only and skip values", () => {
     const args = parseArgs([
       "spec.yaml",
