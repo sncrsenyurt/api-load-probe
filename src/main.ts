@@ -7,6 +7,7 @@ import { formatDryRun } from "./dry-run.js";
 import { fillRequest } from "./fill-request.js";
 import { judge, verdictLines } from "./judge.js";
 import { buildPlan } from "./load-plan.js";
+import { renderReport } from "./html-report.js";
 import { buildRecord } from "./run-record.js";
 import { loadSpec } from "./openapi-read.js";
 import { selectOps } from "./pick-ops.js";
@@ -72,7 +73,7 @@ export async function run(argv: string[]): Promise<number> {
     const checks = verdictLines(verdicts);
     if (checks) lines.push(checks);
     console.log(lines.join("\n"));
-    if (args.json) {
+    if (args.json || args.html) {
       const record = buildRecord({
         title: spec.title,
         version: spec.version,
@@ -84,7 +85,8 @@ export async function run(argv: string[]): Promise<number> {
         verdicts,
         samples,
       });
-      await writeFile(args.json, `${JSON.stringify(record, null, 2)}\n`);
+      if (args.json) await writeFile(args.json, `${JSON.stringify(record, null, 2)}\n`);
+      if (args.html) await writeFile(args.html, renderReport(record));
     }
     return verdicts.some((item) => !item.pass) ? 2 : 0;
   } catch (err) {

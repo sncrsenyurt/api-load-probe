@@ -162,6 +162,36 @@ paths:
     }
   });
 
+  it("writes an html report without remote assets", async () => {
+    const fixture = await listen();
+    const path = await writeSpec(spec.replace("title: Fixture", 'title: "Pets <&>"'));
+    const dir = await mkdtemp(join(tmpdir(), "probe-html-"));
+    const htmlPath = join(dir, "report.html");
+    capture();
+    try {
+      const code = await run([
+        path,
+        "--base-url",
+        fixture.url,
+        "--concurrency",
+        "1",
+        "--duration",
+        "60ms",
+        "--html",
+        htmlPath,
+      ]);
+      expect(code).toBe(0);
+      const html = await readFile(htmlPath, "utf8");
+      expect(html).toContain("<svg");
+      expect(html).toContain("Pets &lt;&amp;&gt;");
+      expect(html).not.toMatch(/<script\b/i);
+      expect(html).not.toMatch(/<link\b/i);
+      expect(html).not.toMatch(/\s(?:src|href)\s*=\s*["']https?:/i);
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("exits 0 when every threshold holds", async () => {
     const fixture = await listen();
     const path = await writeSpec(spec);

@@ -19,6 +19,7 @@ export type ProbeArgs = {
   headers: Header[];
   out?: string;
   json?: string;
+  html?: string;
   dryRun: boolean;
 };
 
@@ -51,6 +52,7 @@ const FLAGS = new Set([
   "--header",
   "--out",
   "--json",
+  "--html",
 ]);
 
 export function usage(): string {
@@ -72,6 +74,7 @@ export function usage(): string {
     "  --header <name:value>  extra header (repeatable)",
     "  --out <file>           report path, saved later",
     "  --json <file>          write a json record of the run",
+    "  --html <file>          write a single-file html report",
     "  --dry-run              print the plan and send nothing",
     "",
     "--rate and --concurrency each need --duration.",
@@ -141,6 +144,7 @@ export function parseArgs(argv: string[]): ProbeArgs {
   const baseUrlRaw = once("--base-url");
   const outRaw = once("--out");
   const jsonRaw = once("--json");
+  const htmlRaw = once("--html");
 
   return {
     spec,
@@ -158,6 +162,7 @@ export function parseArgs(argv: string[]): ProbeArgs {
     headers: (bag.get("--header") ?? []).map(parseHeader),
     out: outRaw === undefined ? undefined : checkOut("--out", outRaw),
     json: jsonRaw === undefined ? undefined : checkOut("--json", jsonRaw),
+    html: htmlRaw === undefined ? undefined : checkOut("--html", htmlRaw),
     dryRun,
   };
 }

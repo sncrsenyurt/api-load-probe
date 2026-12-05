@@ -91,6 +91,9 @@ describe("parseArgs", () => {
   });
 
   it("reads a json output path", () => {
+    expect(parseArgs(["spec.yaml", "--json", "out/run.json", "--html", "out/report.html"]).html).toBe(
+      "out/report.html",
+    );
     expect(parseArgs(["spec.yaml", "--json", "out/run.json"]).json).toBe("out/run.json");
     expect(() => parseArgs(["spec.yaml", "--json"])).toThrow(/needs a value/);
   });
