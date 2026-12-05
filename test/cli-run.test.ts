@@ -84,7 +84,8 @@ describe("run", () => {
       ]);
       const text = logs.join("\n");
       expect(code).toBe(0);
-      expect(text).toMatch(/sent \d+ across 1 stages/);
+      expect(text).toContain("requests");
+      expect(text).toContain("p95");
       expect(text).toContain("getPet");
       expect(text).not.toContain("s3cret-token");
       expect(text).not.toContain("Bearer");

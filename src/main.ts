@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { driveLoad, summarize } from "./drive-load.js";
+import { driveLoad } from "./drive-load.js";
 import { formatDryRun } from "./dry-run.js";
 import { fillRequest } from "./fill-request.js";
 import { judge, verdictLines } from "./judge.js";
@@ -9,6 +9,7 @@ import { buildPlan } from "./load-plan.js";
 import { loadSpec } from "./openapi-read.js";
 import { selectOps } from "./pick-ops.js";
 import { tally } from "./stats.js";
+import { formatSummary } from "./summary-table.js";
 import { HelpRequested, UsageError, parseArgs, usage, type Header } from "./probe-argv.js";
 
 export async function run(argv: string[]): Promise<number> {
@@ -63,7 +64,7 @@ export async function run(argv: string[]): Promise<number> {
     if (baseUnreachable(samples)) throw new Error("base url unreachable");
     const stats = tally(samples, plan.stages.length);
     const verdicts = judge(stats, plan.thresholds);
-    const lines = [summarize(samples, stats.stages.length)];
+    const lines = [formatSummary(stats)];
     const checks = verdictLines(verdicts);
     if (checks) lines.push(checks);
     console.log(lines.join("\n"));
