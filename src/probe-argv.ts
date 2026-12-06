@@ -79,6 +79,8 @@ export function usage(): string {
     "",
     "--rate and --concurrency each need --duration.",
     "--ramp is a concurrency ramp and stands on its own.",
+    "",
+    "api-load-probe compare <old.json> <new.json>",
   ].join("\n");
 }
 

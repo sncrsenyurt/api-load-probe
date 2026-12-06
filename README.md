@@ -6,7 +6,10 @@ It loads the spec (JSON or YAML, file or URL, local $ref only) and fills path pa
 
 ```
 api-load-probe openapi.yaml --base-url http://127.0.0.1:3000 --ramp 10:30s,50:60s
+api-load-probe compare old.json new.json
 ```
+
+`compare` checks p50/p95/p99 and error rate against the older record. Latency can grow 10%, and the error rate 0.5 percentage points, before I call it a regression. `--latency-tolerance` and `--error-tolerance` change that. A regression exits 2.
 
 `--rate` or `--concurrency` with `--duration` is the flat form. `--header` repeats. `--op`, `--method`, `--path`, `--only`, and `--skip` narrow the list.
 

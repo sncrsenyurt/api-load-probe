@@ -2,6 +2,7 @@
 import { writeFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { compareCli } from "./compare-cli.js";
 import { driveLoad } from "./drive-load.js";
 import { formatDryRun } from "./dry-run.js";
 import { fillRequest } from "./fill-request.js";
@@ -16,6 +17,7 @@ import { formatSummary } from "./summary-table.js";
 import { HelpRequested, UsageError, parseArgs, usage, type Header } from "./probe-argv.js";
 
 export async function run(argv: string[]): Promise<number> {
+  if (argv[0] === "compare") return compareCli(argv.slice(1));
   let args;
   try {
     args = parseArgs(argv);
