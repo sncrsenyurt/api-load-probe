@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: probe the demo
+        run: |
+          node demo/server.mjs &
+          pid=$!
+          trap 'kill $pid' EXIT
+          ready=0
+          for _ in $(seq 1 50); do
+            if curl -sf http://127.0.0.1:3000/health >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 0.1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "demo did not start"
+            exit 1
+          fi
+          set +e
+          node demo/probe.mjs --json demo-run.json --html demo-run.html
+          code=$?
+          set -e
+          echo "probe exit $code"
+          if [ "$code" -ne 2 ]; then
+            echo "expected exit 2 from the demo run"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-report
+          path: |
+            demo-run.json
+            demo-run.html
+          if-no-files-found: warn
