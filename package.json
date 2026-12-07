@@ -10,7 +10,9 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "demo": "node demo/server.mjs",
+    "demo:probe": "node demo/probe.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -1,0 +1,5 @@
+{
+  "baseUrl": "http://127.0.0.1:3000",
+  "ramp": "2:1s,8:2s",
+  "thresholds": ["errors<5%", "search:p95<40ms"]
+}

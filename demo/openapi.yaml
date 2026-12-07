@@ -1,0 +1,43 @@
+openapi: 3.0.3
+info:
+  title: Demo shop
+  version: "1"
+servers:
+  - url: http://127.0.0.1:3000
+paths:
+  /health:
+    get:
+      operationId: health
+      responses:
+        "200":
+          description: ok
+  /search:
+    get:
+      operationId: search
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            example: boots
+      responses:
+        "200":
+          description: ok
+  /checkout:
+    post:
+      operationId: checkout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sku:
+                  type: string
+                  example: mug
+      responses:
+        "200":
+          description: accepted
+        "503":
+          description: busy
